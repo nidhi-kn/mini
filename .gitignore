@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+
+# Streamlit
+.streamlit/
+
+# Models & datasets (keep repo lean)
+species_models/
+trained_models/
+# Note: folder name has a space
+dataset leaf/
+# common alternates
+species_data/
+plant_data/
+*.h5
+*.keras
+*.ckpt*
+*.tflite
+
+# Notebooks
+*.ipynb_checkpoints/
+
+# OS/IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Envs
+.env
+.venv/
+venv/
+ENV/
