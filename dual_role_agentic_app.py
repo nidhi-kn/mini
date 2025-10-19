@@ -1,14 +1,3 @@
-"""
-Dual Role Agentic AI Plant System
-================================
-Two distinct interfaces:
-1. Farmer Role: Health diagnosis and disease detection
-2. Researcher Role: Plant species identification
-
-Author: Enhanced Agentic AI Research Team
-Date: 2025-10-07
-"""
-
 import streamlit as st
 import numpy as np
 import cv2
@@ -657,9 +646,11 @@ def main():
 def farmer_interface():
     """Farmer role interface for health diagnosis"""
     st.markdown("## 🚜 Farmer Dashboard - Plant Health Diagnosis")
+    st.caption("🤖 Powered by Autonomous Multi-Agent AI System")
     
-    # Import existing agents for farmer role
-    from agentic_plant_health_app import ObserverAgent, DiagnosticianAgent, StrategistAgent, AgenticOrchestrator
+    # Import new autonomous multi-agent system
+    from agents.coordinator_agent import CoordinatorAgent
+    import asyncio
     
     # Sidebar
     with st.sidebar:
@@ -703,29 +694,44 @@ def farmer_interface():
             st.image(image, use_container_width=True)
         
         if st.button("🔬 Analyze Plant Health", type="primary", use_container_width=True):
-            with st.spinner("🤖 AI Agents analyzing plant health..."):
-                # Initialize orchestrator
-                orchestrator = AgenticOrchestrator()
+            with st.spinner("🤖 Autonomous AI Agents collaborating..."):
+                # Initialize coordinator (facilitates, doesn't control)
+                coordinator = CoordinatorAgent()
                 
-                # Process image
-                results = orchestrator.process_plant_image(image_bgr)
+                # Run async processing in sync context (Streamlit compatibility)
+                results = asyncio.run(coordinator.process({"image": image_bgr}))
+                
+                # Check if workflow succeeded
+                if results.get("status") == "failed":
+                    st.error(f"❌ Analysis Failed at {results.get('failed_stage', 'unknown')} stage")
+                    st.error(f"Error: {results.get('error_data', {}).get('message', 'Unknown error')}")
+                    return
+                
+                # Check if diagnosis data exists
+                if "diagnosis" not in results:
+                    st.error("❌ Diagnosis data not available")
+                    st.json(results)  # Show what we got for debugging
+                    return
                 
                 # Display results
                 with col2:
                     st.subheader("🔥 AI Explanation (Grad-CAM)")
-                    gradcam_overlay = results["diagnosis"]["gradcam_overlay"]
-                    gradcam_rgb = cv2.cvtColor(gradcam_overlay, cv2.COLOR_BGR2RGB)
-                    st.image(gradcam_rgb, use_container_width=True)
-                    st.caption("Red areas show where AI detected problems")
+                    gradcam_overlay = results["diagnosis"].get("gradcam_overlay")
+                    if gradcam_overlay is not None:
+                        gradcam_rgb = cv2.cvtColor(gradcam_overlay, cv2.COLOR_BGR2RGB)
+                        st.image(gradcam_rgb, use_container_width=True)
+                        st.caption("Red areas show where AI detected problems")
+                    else:
+                        st.info("Grad-CAM visualization not available")
                 
                 # Health metrics
                 st.markdown("---")
                 st.header("📊 Health Analysis Results")
                 
-                diagnosis = results["diagnosis"]["diagnosis"]
-                confidence = results["diagnosis"]["confidence"]
-                health_score = results["diagnosis"]["health_score"]
-                affected_area = results["diagnosis"]["affected_area_percentage"]
+                diagnosis = results["diagnosis"].get("diagnosis", "Unknown")
+                confidence = results["diagnosis"].get("confidence", 0)
+                health_score = results["diagnosis"].get("health_score", 0)
+                affected_area = results["diagnosis"].get("affected_area_percentage", 0)
                 
                 metric_cols = st.columns(4)
                 with metric_cols[0]:
@@ -779,23 +785,80 @@ def farmer_interface():
                 st.header("🤖 Agent Status")
                 agent_cols = st.columns(3)
                 
+                agent_status = results.get("agent_status", {})
+                
                 with agent_cols[0]:
                     st.markdown('<div class="agent-status">', unsafe_allow_html=True)
                     st.markdown("**👁️ Observer Agent**")
-                    st.success(results["agent_status"]["observer"])
+                    observer_status = agent_status.get("ObserverAgent", agent_status.get("observer", "Complete"))
+                    st.success(observer_status)
                     st.markdown('</div>', unsafe_allow_html=True)
                 
                 with agent_cols[1]:
                     st.markdown('<div class="agent-status">', unsafe_allow_html=True)
                     st.markdown("**🔬 Diagnostician Agent**")
-                    st.success(results["agent_status"]["diagnostician"])
+                    diag_status = agent_status.get("DiagnosticianAgent", agent_status.get("diagnostician", "Complete"))
+                    st.success(diag_status)
                     st.markdown('</div>', unsafe_allow_html=True)
                 
                 with agent_cols[2]:
                     st.markdown('<div class="agent-status">', unsafe_allow_html=True)
                     st.markdown("**🎯 Strategist Agent**")
-                    st.success(results["agent_status"]["strategist"])
+                    strat_status = agent_status.get("StrategistAgent", agent_status.get("strategist", "Complete"))
+                    st.success(strat_status)
                     st.markdown('</div>', unsafe_allow_html=True)
+                
+                # Multi-Agent Activity Section (NEW!)
+                with st.expander("🤖 Agent Activity & Collaboration", expanded=False):
+                    st.subheader("🔄 Autonomous Agent Behavior")
+                    
+                    # Show agent states and beliefs
+                    if "agent_states" in results:
+                        for agent_name, state in results["agent_states"].items():
+                            st.markdown(f"**{agent_name}**")
+                            state_cols = st.columns(3)
+                            with state_cols[0]:
+                                st.write(f"Status: {state.get('status', 'N/A')}")
+                            with state_cols[1]:
+                                st.write(f"Confidence: {state.get('confidence', 'N/A')}")
+                            with state_cols[2]:
+                                st.write(f"Last Action: {state.get('last_action', 'N/A')}")
+                            
+                            # Show beliefs if available
+                            if state.get('beliefs'):
+                                with st.expander(f"View {agent_name} Beliefs"):
+                                    st.json(state['beliefs'])
+                    
+                    st.markdown("---")
+                    
+                    # Show inter-agent communication
+                    st.subheader("📨 Inter-Agent Communication")
+                    if "system_events" in results:
+                        events = results["system_events"]
+                        if events:
+                            for event in events[-10:]:  # Show last 10 events
+                                sender = event.get('sender', 'Unknown')
+                                topic = event.get('topic', 'Unknown')
+                                timestamp = event.get('timestamp', 'N/A')
+                                st.caption(f"`{timestamp}` - **{sender}** → `{topic}`")
+                        else:
+                            st.info("No inter-agent messages recorded")
+                    
+                    st.markdown("---")
+                    
+                    # Workflow metadata
+                    st.subheader("⏱️ Workflow Performance")
+                    if "workflow_metadata" in results:
+                        metadata = results["workflow_metadata"]
+                        perf_cols = st.columns(3)
+                        with perf_cols[0]:
+                            st.metric("Duration", f"{metadata.get('duration_seconds', 0)}s")
+                        with perf_cols[1]:
+                            st.metric("Coordinator Status", metadata.get('coordinator_status', 'N/A'))
+                        with perf_cols[2]:
+                            start_time = metadata.get('start_time', 'N/A')
+                            if start_time != 'N/A':
+                                st.write(f"Started: {start_time.split('T')[1][:8]}")
                 
                 # Detailed Analysis Section (The missing section!)
                 with st.expander("📊 Detailed Analysis", expanded=False):

@@ -88,18 +88,51 @@ class DiagnosticianAgent:
         self.status = "Initialized"
 
     def _pseudo_gradcam(self, image_bgr: np.ndarray) -> Dict[str, np.ndarray]:
-        # Edge/texture map as proxy for lesion activity
+        """
+        Improved Grad-CAM visualization highlighting disease areas.
+        Detects color anomalies (yellowing/browning) and texture changes.
+        """
+        # Convert to different color spaces
+        hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
         gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
-        edges = cv2.Canny(gray, 80, 160)
+        
+        # Color-based anomaly (non-green areas)
+        hue = hsv[:, :, 0]
+        saturation = hsv[:, :, 1]
+        green_mask = ((hue >= 35) & (hue <= 85)).astype(np.float32)
+        color_anomaly = 1.0 - green_mask
+        sat_anomaly = (255 - saturation).astype(np.float32) / 255.0
+        
+        # Texture-based anomaly
+        laplacian = cv2.Laplacian(gray, cv2.CV_64F)
+        texture_map = np.abs(laplacian).astype(np.float32)
+        texture_map = cv2.GaussianBlur(texture_map, (15, 15), 0)
+        texture_norm = cv2.normalize(texture_map, None, 0, 1, cv2.NORM_MINMAX)
+        
+        # Edge detection
+        edges = cv2.Canny(gray, 50, 150)
+        edges = cv2.dilate(edges, np.ones((3, 3), np.uint8), iterations=1)
         edges = cv2.GaussianBlur(edges, (11, 11), 0)
-        edges_norm = cv2.normalize(edges.astype(np.float32), None, 0, 1, cv2.NORM_MINMAX)
-
+        edges_norm = edges.astype(np.float32) / 255.0
+        
+        # Combine anomaly maps
+        combined = (
+            color_anomaly * 0.4 +
+            sat_anomaly * 0.3 +
+            texture_norm * 0.2 +
+            edges_norm * 0.1
+        )
+        
+        combined = cv2.normalize(combined, None, 0, 1, cv2.NORM_MINMAX)
+        combined = np.power(combined, 0.7)
+        combined = cv2.GaussianBlur(combined, (21, 21), 0)
+        
         # Build heatmap
-        heatmap = (edges_norm * 255).astype(np.uint8)
+        heatmap = (combined * 255).astype(np.uint8)
         heatmap_color = cv2.applyColorMap(heatmap, cv2.COLORMAP_JET)
 
         # Overlay on original
-        overlay = cv2.addWeighted(image_bgr, 0.6, heatmap_color, 0.4, 0)
+        overlay = cv2.addWeighted(image_bgr, 0.5, heatmap_color, 0.5, 0)
         return {"heatmap": heatmap_color, "overlay": overlay}
 
     def diagnose_holistically(self, preprocessed: Dict[str, Any]) -> Dict[str, Any]:
